@@ -1,0 +1,87 @@
+name: Publier sur Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TRUNK_VERSION: v0.21.14
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Install Trunk
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build the web app
+        working-directory: apps/solidcraft-web
+        run: trunk build --release --public-url ./
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist/web
+          retention-days: 1
+
+  # Publication sur Cloudflare : le site compilé est poussé sur la branche « cloudflare » (sans historique) ; Cloudflare Workers Builds
+  # la déploie. Aucun secret : seul le jeton automatique de GitHub est utilisé. Fonctionne aussi pour un dépôt privé.
+  publier:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: pub/site
+      - name: Pousser sur la branche cloudflare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd pub
+          cat > wrangler.jsonc <<'EOF'
+          {
+            // Worker de l'outil « scoutcad » (un Worker par outil). Les fichiers du site sont servis par Cloudflare (Workers Static Assets) ;
+            // l'intranet les relaie sous /ScoutCAD/ par une liaison de service : ce Worker n'a pas d'adresse publique.
+            // Déploiement : Cloudflare Workers Builds (connexion au dépôt) sur la branche « cloudflare » (produite par .github/workflows/cloudflare.yml), commande de déploiement « npx wrangler deploy », pas de commande de build.
+            "name": "scoutcad",
+            "main": "index.js",
+            "compatibility_date": "2026-10-01",
+            "workers_dev": false,
+            "preview_urls": false,
+            "assets": { "directory": "./site", "binding": "ASSETS" },
+            "observability": { "enabled": true }
+          }
+          EOF
+          cat > index.js <<'EOF'
+          // Sert uniquement les fichiers statiques du site. Joignable par la liaison de service de l'intranet seulement.
+          export default {
+            async fetch(req, env) {
+              if (req.method !== "GET" && req.method !== "HEAD") return new Response("Méthode refusée.", { status: 405 });
+              return env.ASSETS.fetch(req);
+            }
+          };
+          EOF
+          git init -q -b cloudflare
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -qm "Site compilé (${GITHUB_SHA::8})"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" cloudflare
