@@ -73,14 +73,58 @@ jobs:
           }
           EOF
           cat > index.js <<'EOF'
-          // Sert uniquement les fichiers statiques du site. Joignable par la liaison de service de l'intranet seulement.
+          // Sert uniquement les fichiers statiques des applications. Joignable par la liaison de service de l'intranet seulement.
+          // Les fichiers de plus de 25 Mio (WebAssembly) sont stockés en morceaux (voir construire.mjs) et réassemblés ici, en flux.
+          const TYPES = { wasm: "application/wasm", js: "text/javascript; charset=utf-8", json: "application/json", bin: "application/octet-stream", ttf: "font/ttf", otf: "font/otf", woff2: "font/woff2", png: "image/png", jpg: "image/jpeg", mp4: "video/mp4", pdf: "application/pdf", data: "application/octet-stream" };
+          let manifeste = null;
+          async function lireManifeste(env) {
+            if (!manifeste) { try { manifeste = await (await env.ASSETS.fetch("https://outil.interne/_parts.json")).json(); } catch { manifeste = {}; } }
+            return manifeste;
+          }
           export default {
             async fetch(req, env) {
               if (req.method !== "GET" && req.method !== "HEAD") return new Response("Méthode refusée.", { status: 405 });
-              return env.ASSETS.fetch(req);
+              const url = new URL(req.url), cle = decodeURIComponent(url.pathname).replace(/^\//, "");
+              const n = (await lireManifeste(env))[cle];
+              if (!n) return env.ASSETS.fetch(req);
+              const ext = cle.slice(cle.lastIndexOf(".") + 1).toLowerCase();
+              const headers = { "content-type": TYPES[ext] || "application/octet-stream", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" };
+              if (req.method === "HEAD") return new Response(null, { headers });
+              const { readable, writable } = new TransformStream();
+              (async () => {
+                try {
+                  for (let i = 0; i < n; i++) {
+                    const r = await env.ASSETS.fetch("https://outil.interne/" + encodeURI(cle) + ".__p" + i);
+                    if (!r.ok || !r.body) throw new Error("morceau manquant");
+                    await r.body.pipeTo(writable, { preventClose: true });
+                  }
+                  await writable.getWriter().close();
+                } catch (e) { try { await writable.abort(e); } catch {} }
+              })();
+              return new Response(readable, { headers });
             }
           };
           EOF
+          cat > decouper.mjs <<'EOF'
+          import { readdirSync, statSync, openSync, readSync, closeSync, writeFileSync, rmSync } from "node:fs";
+          import { join } from "node:path";
+          const BUILD = process.argv[2];
+          const MORCEAU = 20 * 1024 * 1024, parts = {};
+          (function parcourir(rel) {
+            for (const nom of readdirSync(join(BUILD, rel))) {
+              const r = rel ? rel + "/" + nom : nom, chemin = join(BUILD, r), st = statSync(chemin);
+              if (st.isDirectory()) { parcourir(r); continue; }
+              if (st.size <= 24 * 1024 * 1024) continue;
+              const fd = openSync(chemin, "r"); let n = 0;
+              for (let off = 0; off < st.size; off += MORCEAU, n++) {
+                const buf = Buffer.alloc(Math.min(MORCEAU, st.size - off)); readSync(fd, buf, 0, buf.length, off); writeFileSync(chemin + ".__p" + n, buf);
+              }
+              closeSync(fd); rmSync(chemin); parts[r] = n; console.log("découpé : " + r + " (" + (st.size / 1048576 | 0) + " Mio en " + n + " morceaux)");
+            }
+          })("");
+          writeFileSync(join(BUILD, "_parts.json"), JSON.stringify(parts));
+          EOF
+          node decouper.mjs site && rm decouper.mjs
           git init -q -b cloudflare
           git add -A
           git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -qm "Site compilé (${GITHUB_SHA::8})"
