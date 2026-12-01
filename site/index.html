@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>ScoutCAD</title>
+  <meta name="description" content="Modélisation CAO paramétrique open source dans le navigateur.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ScoutCAD">
+  <meta property="og:title" content="ScoutCAD : modélisation CAO dans le navigateur">
+  <meta property="og:description" content="Modélisation CAO paramétrique open source dans le navigateur.">
+  <meta property="og:url" content="https://javabatchcss.github.io/ScoutCAD/">
+  <meta property="og:image" content="https://docs.solidcraft.io/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="ScoutCAD : modélisation CAO paramétrique">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ScoutCAD : modélisation CAO dans le navigateur">
+  <meta name="twitter:description" content="Modélisation CAO paramétrique open source dans le navigateur.">
+  <meta name="twitter:image" content="https://docs.solidcraft.io/og.png">
+  <meta name="twitter:image:alt" content="ScoutCAD : modélisation CAO paramétrique">
+  
+<script type="module">
+import init, * as bindings from './solidcraft-web-6557d5621cd4bec8.js';
+const wasm = await init({ module_or_path: './solidcraft-web-6557d5621cd4bec8_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+  
+  
+  
+  
+  
+  
+  <link rel="stylesheet" href="./loading-fa23566dd89fa92b.css" integrity="sha384-euwKh4irKhe2/jloPXvLM24Jyb1hGwXpW8te2IFuClbPEShB7WM0y+ZiFiHMDnKJ"/>
+  
+  <!-- Installable as an app (manifest.webmanifest); the icons are the Linux exports of the app mark. -->
+  <meta name="theme-color" content="#343840">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/32x32/io.tangencylabs.solidcraft.png">
+  <link rel="apple-touch-icon" href="icons/256x256/io.tangencylabs.solidcraft.png">
+  
+  
+  
+  
+<link rel="modulepreload" href="./solidcraft-web-6557d5621cd4bec8.js" crossorigin="anonymous" integrity="sha384-/4A6nByT9ltJ2R89/FA9FLFo6aPSw8soLiF7aClk8P11U8KWsIFJJXsBhtOpH1UY"><link rel="preload" href="./solidcraft-web-6557d5621cd4bec8_bg.wasm" crossorigin="anonymous" integrity="sha384-0ApG298y2jH/xHHiERw2dzrrWastygYsDLg4vEPkmx1kxhehqJI2cDFz1vlc9srU" as="fetch" type="application/wasm"></head>
+<body>
+  <canvas id="solidcraft_canvas"></canvas>
+  <div id="solidcraft_loading" role="status"><img src="loading-logo.svg" alt=""><span class="sr-only">Chargement de ScoutCAD&hellip;</span></div>
+  <script src="/ScoutHub/scouthub-client.js" data-app="ScoutCAD" data-open="event"></script>
+</body>
+</html>
